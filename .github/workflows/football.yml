@@ -20,17 +20,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/configure-pages@v5
 
       - name: Get football data
         env:
           API_KEY: ${{ secrets.API_FOOTBALL_KEY }}
         run: |
+          mkdir -p public
+          cp index.html public/
           python3 - <<'PY'
           import json, os, urllib.request
           from datetime import datetime
@@ -57,16 +59,31 @@ jobs:
               data = json.load(r)
 
           if data.get("errors"):
-              raise RuntimeError("API data request failed")
+              raise RuntimeError("API request failed")
 
-          with open("matches.json", "w") as f:
+          print("Mac sayisi:", len(data.get("response", [])))
+
+          with open("public/matches.json", "w") as f:
               json.dump(data, f, ensure_ascii=False)
           PY
 
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
-          path: '.'
+          name: github-pages
+          path: public
 
-      - uses: actions/deploy-pages@v4
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Artifact preparation
+        run: sleep 30
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
